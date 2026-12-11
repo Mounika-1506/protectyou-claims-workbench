@@ -1,0 +1,18 @@
+# AI Working Journal
+
+This is a running log of how I used AI on this project: what I asked, what I accepted, what I changed or rejected, and where the AI was wrong.
+
+## 2026-12-11 Environment setup and stack choice
+
+- **Prompt/intent:** I gave the AI the assessment brief and asked for a step-by-step plan, including all installations, to build the Claims Workbench.
+- **What AI gave me:** A plan using .NET (C#), React with Vite and TypeScript, and SQLite, plus a time budget, API list and design outline.
+- **What I accepted / changed / rejected, and WHY:**
+  - **Changed the database from SQLite to SQL Server (Developer edition).** SQL Server is the usual pairing for a .NET insurance backend, and its `rowversion` column gives native optimistic concurrency, which I need to return a 409 when two adjusters edit the same claim. SQLite would have needed a workaround for that. I accepted the AI's warning that this adds setup friction for a reviewer, so I will add a `docker-compose.yml`, auto-migration and seed data on startup, and document the trade-off in an ADR.
+  - **Accepted** the modular monolith, REST and TanStack Query approach, because microservices would be over-engineering for this scope.
+  - **Kept the repo private,** as the brief prefers, after the AI said public would also be allowed.
+- **Where AI was wrong:**
+  - It first said .NET 8 was fine. .NET 8 is out of support, so I installed .NET 10 instead.
+  - It suggested Node 22 or 24 LTS, but my machine had Node 20.14.0, which is too old for current Vite. `winget upgrade` could not upgrade it because it was not installed through winget, so I did a fresh install (now Node 26.15.0, which is a Current release, not LTS).
+  - Its instructions did not mention that PowerShell blocks `npm` by default. I fixed it with `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned`.
+  - I made a mistake of my own too: I first used the wrong GitHub username in the clone URL. The clone then failed once because I dismissed the credential popup. I retried and signed in through the browser.
+- **Time saved or lost:** Saved time on planning and on getting the plan and commands in one place. Lost roughly an hour on tooling issues (Node upgrade, PowerShell policy, GitHub sign-in) that were not covered in the first plan.
