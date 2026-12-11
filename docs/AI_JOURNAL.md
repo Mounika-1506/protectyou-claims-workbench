@@ -16,3 +16,12 @@ This is a running log of how I used AI on this project: what I asked, what I acc
   - Its instructions did not mention that PowerShell blocks `npm` by default. I fixed it with `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned`.
   - I made a mistake of my own too: I first used the wrong GitHub username in the clone URL. The clone then failed once because I dismissed the credential popup. I retried and signed in through the browser.
 - **Time saved or lost:** Saved time on planning and on getting the plan and commands in one place. Lost roughly an hour on tooling issues (Node upgrade, PowerShell policy, GitHub sign-in) that were not covered in the first plan.
+
+## 2026-12-11 Design document
+
+- **Prompt/intent:** Asked the AI to write the design doc and ADRs before any code.
+- **What AI gave me:** Entity list, status lifecycle, API list, concurrency and failure handling, and a monolith decision.
+- **What I accepted / changed / rejected, and WHY:**
+  - Accepted the single-service monolith, because microservices would break atomic status-plus-timeline updates and slow local setup.
+  - <Write one thing you changed or challenged, e.g. a status transition you altered, or a feature you cut.>
+- **Where AI was wrong:** My first plan listed an `OutstandingExposure` figure without addressing currencies; the design now groups by currency instead of summing across markets.
