@@ -101,3 +101,17 @@ This is a running log of how I used AI on this project: what I asked, what I acc
   - Each test creates its own claim with a unique number instead of relying on seed data, so tests do not break if the seed changes.
 - **Where AI was wrong / caught:** I was told to stop `dotnet run` before `dotnet test` but was not told how to find the running process. The build failed with MSB3021 because `Claims.Api.exe` was locked by process 12888, and I stopped it with `Stop-Process`. After that all 42 tests passed on the first run.
 - **Time saved or lost:** About 20 minutes, mostly the locked-file detour. Writing the tests by hand would have taken well over an hour.
+
+## 2026-12-12 Frontend rebuilt in React and JavaScript
+
+- **Prompt/intent:** I only know React and JavaScript, so I asked the AI to rebuild the frontend using those.
+- **What AI gave me:** A caseload screen, a claim detail screen, a `useApi` hook in place of TanStack Query, component tests and ADR 0003, delivered as a zip.
+- **What I accepted / changed / rejected, and WHY:**
+  - Rejected TypeScript and TanStack Query, because I need to explain and debug the code myself.
+  - Accepted the trade-off of losing compile-time type checks and a shared data cache.
+- **Where AI was wrong / caught:**
+  - It chose TypeScript without asking what I know. The first version failed the build with 12 type errors and then showed a blank page.
+  - Its install steps deleted `src` before checking that the zip was downloaded, which left the project without source files until I copied them in.
+  - Its instructions for extracting and copying were unclear, and I had to ask several times. Copying the folders in File Explorer worked.
+- **How I checked it:** `npm run build` passed on my machine. VS Code still showed red markers on the folders, so I did not rely on the editor colours alone.
+- **Time saved or lost:** The screens were generated quickly, but I lost time building the TypeScript version, replacing it and getting the files into place.
