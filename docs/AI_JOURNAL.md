@@ -79,3 +79,14 @@ This is a running log of how I used AI on this project: what I asked, what I acc
   - Kept the database row as the source of truth and the channel as only a wake-up signal, so a restart loses nothing.
   - Stored uploads under generated names with a type allowlist and a 10 MB cap, never using the client's filename for the path.
 - **Where AI was wrong / caught:** The instructions told me to create a file in `Infrastructure/Messaging` without saying the folder had to be created first, so I could not find the file. Known limits: retry timing is a fire-and-forget delay lost on restart (the startup re-queue covers it), the worker is single-instance, and the gateway is simulated.
+
+## 2026-12-12 Dashboard, error handling, CORS, health
+
+- **Prompt/intent:** Add the portfolio summary, one consistent error format, CORS for the Vite dev server, and a health endpoint.
+- **What AI gave me:** A dashboard controller, ProblemDetails middleware, a CORS policy and a health check.
+- **What I accepted / changed / rejected, and WHY:**
+  - Kept exposure grouped by currency and not summed across markets, because converting needs FX rates and a date policy I would be inventing.
+  - Exposed the `ETag` header in CORS. Without it the browser cannot read the version and every status change would fail on If-Match.
+  - Wrote the database health check by hand instead of adding the EF health-check package, to avoid another .NET 10 versus 11 package mismatch like the earlier NU1202.
+- **Where AI was wrong / caught:** The CORS check told me to run `curl` without saying the API had to be running in a separate terminal. I ran it after the app had shut down and got "Failed to connect to localhost:5030". I worked out that the server was stopped, then ran the API in one terminal and `curl` in a second. This is the same pattern as earlier: the instructions skipped an environment detail that I only found by reading the error.
+- **Time saved or lost:** About 25 minutes in total. The code was quick to add, and a few minutes went on the stopped-server confusion.
