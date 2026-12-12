@@ -44,3 +44,11 @@ public record ClaimDetailDto(
     IReadOnlyList<ClaimEventDto> Events,
     IReadOnlyList<ClaimDocumentDto> Documents,
     IReadOnlyList<RepairerMessageDto> RepairerMessages);
+public class ChangeStatusRequest
+{
+    [Required]
+    public ClaimStatus? Status { get; set; }
+}
+
+public record StatusChangedDto(
+    int Id, ClaimStatus Status, string Version, IReadOnlyList<ClaimStatus> AllowedTransitions);

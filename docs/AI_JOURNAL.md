@@ -36,3 +36,17 @@ This is a running log of how I used AI on this project: what I asked, what I acc
   - Stored enums as strings so the data is readable in SSMS.
   - <Add one thing you changed, e.g. a market, a status rule, or a seed value.>
 - **Where AI was wrong / caught:** Startup migrate-and-seed in Program.cs would run during `dotnet ef migrations add` and crash on the missing tables. Added an IDesignTimeDbContextFactory so the EF tools skip Program.cs. The brief did not name the six markets, so I assumed them and documented it.
+
+## 2026-12-12 List and detail endpoints, API docs
+
+- **Prompt/intent:** Build the caseload list and claim detail endpoints, and a way to browse the API.
+- **What AI gave me:** A controller with filters, paging, a triage sort done in SQL, an ETag on detail, and later a Scalar API reference.
+- **What I accepted / changed / rejected, and WHY:**
+  - Kept triage sorting in the database, because sorting in the browser gives wrong results once the caseload spans several pages.
+  - Used Scalar over the template's bare OpenAPI document so the contract can be browsed and demoed.
+  - <Add one change you made yourself.>
+- **Where AI was wrong:**
+  - The plan never mentioned that the .NET 10 template has no Swagger UI, so I asked where it was.
+  - The `Program.cs` snippet left out a `using`, which caused build error CS0246.
+  - Telling me to create files with `New-Item` and run from the wrong folder led to empty files and a 404 on `/api/claims`. I found it by checking file sizes.
+  - Priority is stored as text, so a plain sort would put Critical, High, Low, Medium. I mapped it to a numeric rank. Exposure is a computed property EF cannot translate, so the rule is repeated in the query and needs a test.

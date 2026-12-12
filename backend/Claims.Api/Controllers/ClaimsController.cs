@@ -113,4 +113,80 @@ public class ClaimsController(ClaimsDbContext db) : ControllerBase
             c.RepairerMessages.OrderByDescending(m => m.CreatedAt)
                 .Select(m => new RepairerMessageDto(m.Id, m.RepairerName, m.Body, m.Status, m.Attempts, m.LastError, m.CreatedAt, m.SentAt)).ToList());
     }
+        /// Validated status transition. Requires If-Match (the ETag from GET).
+    /// 428 missing header, 400 malformed header, 404 unknown claim,
+    /// 409 stale version, 422 transition not allowed.
+    [HttpPatch("{id:int}/status")]
+    public async Task<ActionResult<StatusChangedDto>> ChangeStatus(
+        int id, ChangeStatusRequest request, CancellationToken ct)
+    {
+        if (!Request.Headers.TryGetValue("If-Match", out var header) || string.IsNullOrWhiteSpace(header))
+            return Problem(statusCode: 428, title: "Precondition required",
+                detail: "Send the claim's ETag in an If-Match header.");
+
+        byte[] expected;
+        try
+        {
+            var raw = header.ToString().Trim();
+            if (raw.StartsWith("W/")) raw = raw[2..];
+            expected = Convert.FromBase64String(raw.Trim('"'));
+        }
+        catch (FormatException)
+        {
+            return Problem(statusCode: 400, title: "Invalid If-Match header",
+                detail: "If-Match must be an ETag returned by GET /api/claims/{id}.");
+        }
+
+        var claim = await db.Claims.Include(c => c.Adjuster).FirstOrDefaultAsync(c => c.Id == id, ct);
+        if (claim is null) return NotFound();
+
+        if (!claim.RowVersion.SequenceEqual(expected))
+            return Problem(statusCode: 409, title: "Claim was modified by someone else",
+                detail: "Reload the claim and try again.");
+
+        var target = request.Status!.Value;
+        if (!ClaimStatusRules.CanTransition(claim.Status, target))
+        {
+            var problem = new ProblemDetails
+            {
+                Status = 422,
+                Title = "Invalid status transition",
+                Detail = $"A claim in {claim.Status} cannot move to {target}.",
+            };
+            problem.Extensions["allowedTransitions"] =
+                ClaimStatusRules.AllowedNext(claim.Status).Select(s => s.ToString()).ToArray();
+            return UnprocessableEntity(problem);
+        }
+
+        var from = claim.Status;
+        claim.Status = target;
+
+        // Tell EF which version the caller saw, so the UPDATE's WHERE clause
+        // catches a change made between our read and our write.
+        db.Entry(claim).Property(c => c.RowVersion).OriginalValue = expected;
+
+        // The event and the status change share one SaveChanges, so one transaction.
+        db.ClaimEvents.Add(new ClaimEvent
+        {
+            ClaimId = claim.Id,
+            Type = ClaimEventType.StatusChange,
+            Text = $"Status changed from {from} to {target}.",
+            ActorName = claim.Adjuster.Name, // no auth yet: attribute to the assigned adjuster
+            CreatedAt = DateTime.UtcNow,
+        });
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Problem(statusCode: 409, title: "Claim was modified by someone else",
+                detail: "Reload the claim and try again.");
+        }
+
+        var version = Convert.ToBase64String(claim.RowVersion);
+        Response.Headers.ETag = $"\"{version}\"";
+        return new StatusChangedDto(claim.Id, claim.Status, version, ClaimStatusRules.AllowedNext(claim.Status));
+    }
 }
