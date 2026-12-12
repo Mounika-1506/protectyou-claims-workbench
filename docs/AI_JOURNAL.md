@@ -25,3 +25,14 @@ This is a running log of how I used AI on this project: what I asked, what I acc
   - Accepted the single-service monolith, because microservices would break atomic status-plus-timeline updates and slow local setup.
   - <Write one thing you changed or challenged, e.g. a status transition you altered, or a feature you cut.>
 - **Where AI was wrong:** My first plan listed an `OutstandingExposure` figure without addressing currencies; the design now groups by currency instead of summing across markets.
+
+## 2026-12-11 Entities, rules and DbContext
+
+- **Prompt/intent:** Generate entities, the status state machine, DbContext and seed data from the design doc.
+- **What AI gave me:** Domain classes, a transition table, a DbContext and a seeder.
+- **What I accepted / changed / rejected, and WHY:**
+  - Kept exposure as a computed property, not a stored column, so it cannot drift.
+  - Added a DB check constraint (paid <= reserve) so the rule holds even if application code is bypassed.
+  - Stored enums as strings so the data is readable in SSMS.
+  - <Add one thing you changed, e.g. a market, a status rule, or a seed value.>
+- **Where AI was wrong / caught:** Startup migrate-and-seed in Program.cs would run during `dotnet ef migrations add` and crash on the missing tables. Added an IDesignTimeDbContextFactory so the EF tools skip Program.cs. The brief did not name the six markets, so I assumed them and documented it.
