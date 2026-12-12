@@ -1,0 +1,29 @@
+:root { font-family: "Segoe UI", system-ui, sans-serif; color: #172033; background: #f3f5f8; }
+body { margin: 0; }
+main { max-width: 1200px; margin: auto; padding: 20px 16px; }
+h2 { font-size: 16px; margin-top: 0; }
+a { color: #14539a; }
+button, input, select, textarea { font: inherit; padding: 6px 10px; border: 1px solid #b8c2d1; border-radius: 6px; background: #fff; }
+button { cursor: pointer; } button:disabled { opacity: .5; cursor: default; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 8px 0; }
+.between { justify-content: space-between; }
+.stack { display: grid; gap: 8px; }
+.strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; }
+.card { background: #fff; border: 1px solid #dde3ec; border-radius: 8px; padding: 14px; overflow-wrap: anywhere; }
+.strip strong { display: block; font-size: 28px; }
+.danger, .banner { background: #fdecec; border-color: #e89a9a; }
+.banner { display: flex; justify-content: space-between; padding: 10px; margin: 8px 0; border-radius: 6px; color: #8a1c1c; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; background: #fff; font-size: 14px; }
+th, td { text-align: left; padding: 9px; border-bottom: 1px solid #e6eaf0; }
+tr.overdue td:first-child { border-left: 3px solid #c62828; }
+ul { list-style: none; padding: 0; } li { padding: 8px 0; border-bottom: 1px solid #e6eaf0; }
+.muted { color: #5b667a; font-size: 13px; } .bad { color: #a81f1f; }
+.badge { padding: 2px 8px; border-radius: 99px; background: #e4e8ef; font-size: 12px; white-space: nowrap; }
+.priority-Critical, .message-Failed { background: #f8c7c7; }
+.priority-High, .status-AwaitingDocuments { background: #fddcb5; }
+.status-UnderReview, .message-Pending { background: #fdf0b8; }
+.status-Approved, .message-Sent { background: #cdeed6; }
+.status-New { background: #d3e4fb; }
+.skeleton.tall { height: 80px; margin: 12px 0; background: #e4e8ef; border-radius: 8px; }
