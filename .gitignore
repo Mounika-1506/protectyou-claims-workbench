@@ -485,3 +485,5 @@ node_modules
 *.db
 .env
 appsettings.Development.json
+
+backend/Claims.Api/uploads/

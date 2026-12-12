@@ -2,6 +2,8 @@ using System.Text.Json.Serialization;
 using Claims.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
+using System.Threading.Channels;
+using Claims.Api.Infrastructure.Messaging;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -10,6 +12,10 @@ builder.Services.AddControllers()
 builder.Services.AddOpenApi();
 builder.Services.AddDbContext<ClaimsDbContext>(o =>
     o.UseSqlServer(builder.Configuration.GetConnectionString("Claims")));
+
+builder.Services.AddSingleton(Channel.CreateUnbounded<int>());
+builder.Services.AddSingleton<IRepairerGateway, SimulatedRepairerGateway>();
+builder.Services.AddHostedService<RepairerMessageWorker>();
 
 var app = builder.Build();
 

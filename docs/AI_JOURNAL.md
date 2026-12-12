@@ -17,14 +17,23 @@ This is a running log of how I used AI on this project: what I asked, what I acc
   - I made a mistake of my own too: I first used the wrong GitHub username in the clone URL. The clone then failed once because I dismissed the credential popup. I retried and signed in through the browser.
 - **Time saved or lost:** Saved time on planning and on getting the plan and commands in one place. Lost roughly an hour on tooling issues (Node upgrade, PowerShell policy, GitHub sign-in) that were not covered in the first plan.
 
+## 2026-12-11 Backend scaffold: package version mismatch
+
+- **Prompt/intent:** Add the EF Core SQL Server, EF Design and Mvc.Testing packages to the .NET 10 projects.
+- **What AI gave me:** Plain `dotnet add package` commands with no version.
+- **What I accepted / changed / rejected, and WHY:** Rejected the unpinned commands once they failed, and pinned every package and the `dotnet-ef` tool to `10.*` so they match the SDK.
+- **Where AI was wrong:** NuGet picked 11.0.1, which needs .NET 11, and the installs failed with NU1202. `dotnet build` still said "Build succeeded", which hid the failure. The AI had told me to keep packages on the SDK's major version but did not put that in the commands. `dotnet-ef` had the same 11.x problem.
+- **Time saved or lost:** About 10 minutes lost.
+
 ## 2026-12-11 Design document
 
 - **Prompt/intent:** Asked the AI to write the design doc and ADRs before any code.
 - **What AI gave me:** Entity list, status lifecycle, API list, concurrency and failure handling, and a monolith decision.
 - **What I accepted / changed / rejected, and WHY:**
-  - Accepted the single-service monolith, because microservices would break atomic status-plus-timeline updates and slow local setup.
-  - <Write one thing you changed or challenged, e.g. a status transition you altered, or a feature you cut.>
+  - Did not accept the monolith on trust. I asked the AI to justify it. Its reasons (a status change and its timeline event must be atomic, and the brief needs a simple local run) matched my own reasoning, so I kept it and recorded it in ADR 0002.
+  - Accepted the status lifecycle after reading the transition table myself and checking that every status has a way forward except Closed.
 - **Where AI was wrong:** My first plan listed an `OutstandingExposure` figure without addressing currencies; the design now groups by currency instead of summing across markets.
+- **Time saved or lost:** Saved time on structure and wording. About 30 minutes, which matches the plan.
 
 ## 2026-12-11 Entities, rules and DbContext
 
@@ -34,8 +43,9 @@ This is a running log of how I used AI on this project: what I asked, what I acc
   - Kept exposure as a computed property, not a stored column, so it cannot drift.
   - Added a DB check constraint (paid <= reserve) so the rule holds even if application code is bypassed.
   - Stored enums as strings so the data is readable in SSMS.
-  - <Add one thing you changed, e.g. a market, a status rule, or a seed value.>
-- **Where AI was wrong / caught:** Startup migrate-and-seed in Program.cs would run during `dotnet ef migrations add` and crash on the missing tables. Added an IDesignTimeDbContextFactory so the EF tools skip Program.cs. The brief did not name the six markets, so I assumed them and documented it.
+  - The brief does not name the six markets. I kept the AI's assumed list (UK, Germany, France, Spain, Poland, Sweden) and will state the assumption in the README rather than pretend it came from the brief.
+- **Where AI was wrong / caught:** Startup migrate-and-seed in Program.cs would run during `dotnet ef migrations add` and crash on the missing tables. Added an IDesignTimeDbContextFactory so the EF tools skip Program.cs.
+- **Time saved or lost:** Saved about an hour of typing boilerplate. Lost some time on the empty-folder and wrong-directory mistakes below.
 
 ## 2026-12-12 List and detail endpoints, API docs
 
@@ -43,10 +53,29 @@ This is a running log of how I used AI on this project: what I asked, what I acc
 - **What AI gave me:** A controller with filters, paging, a triage sort done in SQL, an ETag on detail, and later a Scalar API reference.
 - **What I accepted / changed / rejected, and WHY:**
   - Kept triage sorting in the database, because sorting in the browser gives wrong results once the caseload spans several pages.
-  - Used Scalar over the template's bare OpenAPI document so the contract can be browsed and demoed.
-  - <Add one change you made yourself.>
+  - Questioned the AI's choice of Scalar ("but why Scalar?"). The answer was that the .NET 10 template dropped Swagger UI and Swashbuckle lags new .NET releases, which is the same kind of version risk I hit with EF 11.x. I kept Scalar because I need a browsable page to demo PATCH requests, and noted that it can be removed without affecting anything else.
 - **Where AI was wrong:**
   - The plan never mentioned that the .NET 10 template has no Swagger UI, so I asked where it was.
   - The `Program.cs` snippet left out a `using`, which caused build error CS0246.
-  - Telling me to create files with `New-Item` and run from the wrong folder led to empty files and a 404 on `/api/claims`. I found it by checking file sizes.
+  - Telling me to create files with `New-Item` and to run commands without saying which folder led to empty files and a 404 on `/api/claims`. I found it by checking file sizes with `dir`.
   - Priority is stored as text, so a plain sort would put Critical, High, Low, Medium. I mapped it to a numeric rank. Exposure is a computed property EF cannot translate, so the rule is repeated in the query and needs a test.
+- **Time saved or lost:** The endpoints themselves were fast. About 30 minutes lost to empty files, wrong working directory and a missing `using`.
+
+## 2026-12-12 Status transition endpoint
+
+- **Prompt/intent:** Validated status change that is safe under concurrent edits.
+- **What AI gave me:** PATCH endpoint with If-Match, 428/409/422, and a timeline event saved with the change.
+- **What I accepted / changed / rejected, and WHY:**
+  - Required If-Match (428 without it) instead of making it optional, because an optional header lets a client silently overwrite someone else's change.
+  - Used 422 for an invalid transition and 409 only for stale versions, so the UI can tell "reload" apart from "not allowed".
+- **Where AI was wrong / caught:** The first design said "409 on stale update" but only compared versions in memory, so two simultaneous requests could both pass that check. The code also sets the original RowVersion so the UPDATE itself fails, and catches DbUpdateConcurrencyException. A DTO was missing from the file I pasted, which gave build error CS0246 until I added it. No authentication exists yet, so the timeline attributes changes to the assigned adjuster, which is wrong if a colleague makes the change. Listed as a known gap.
+- **Time saved or lost:** About 15 minutes, mostly the missing DTO.
+
+## 2026-12-12 Notes, documents, async repairer messaging
+
+- **Prompt/intent:** Add notes, document upload, and repairer messaging that never blocks the adjuster.
+- **What AI gave me:** Three controllers and a Channel + BackgroundService worker.
+- **What I accepted / changed / rejected, and WHY:**
+  - Kept the database row as the source of truth and the channel as only a wake-up signal, so a restart loses nothing.
+  - Stored uploads under generated names with a type allowlist and a 10 MB cap, never using the client's filename for the path.
+- **Where AI was wrong / caught:** The instructions told me to create a file in `Infrastructure/Messaging` without saying the folder had to be created first, so I could not find the file. Known limits: retry timing is a fire-and-forget delay lost on restart (the startup re-queue covers it), the worker is single-instance, and the gateway is simulated.

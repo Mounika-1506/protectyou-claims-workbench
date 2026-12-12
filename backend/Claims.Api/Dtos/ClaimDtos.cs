@@ -52,3 +52,18 @@ public class ChangeStatusRequest
 
 public record StatusChangedDto(
     int Id, ClaimStatus Status, string Version, IReadOnlyList<ClaimStatus> AllowedTransitions);
+
+public class AddNoteRequest
+{
+    [Required, StringLength(2000)]
+    public string Text { get; set; } = "";
+}
+
+public class SendRepairerMessageRequest
+{
+    [Required, StringLength(100)]
+    public string RepairerName { get; set; } = "";
+
+    [Required, StringLength(4000)]
+    public string Body { get; set; } = "";
+}
