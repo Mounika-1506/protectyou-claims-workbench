@@ -90,3 +90,14 @@ This is a running log of how I used AI on this project: what I asked, what I acc
   - Wrote the database health check by hand instead of adding the EF health-check package, to avoid another .NET 10 versus 11 package mismatch like the earlier NU1202.
 - **Where AI was wrong / caught:** The CORS check told me to run `curl` without saying the API had to be running in a separate terminal. I ran it after the app had shut down and got "Failed to connect to localhost:5030". I worked out that the server was stopped, then ran the API in one terminal and `curl` in a second. This is the same pattern as earlier: the instructions skipped an environment detail that I only found by reading the error.
 - **Time saved or lost:** About 25 minutes in total. The code was quick to add, and a few minutes went on the stopped-server confusion.
+
+## 2026-12-12 Integration tests
+
+- **Prompt/intent:** Prove the API behaviours that matter: triage order, concurrency, validation, uploads and the async worker.
+- **What AI gave me:** A `WebApplicationFactory` fixture and 17 API tests on top of the unit tests.
+- **What I accepted / changed / rejected, and WHY:**
+  - Rejected SQLite or an in-memory database for the tests, because neither supports `rowversion`, so the 409 path could not be tested. The tests use a separate SQL Server database (`ClaimsWorkbench_Tests`), overridable with `CLAIMS_TEST_CONNECTION`.
+  - Kept a simultaneous-update test (two requests with the same ETag, exactly one 200 and one 409) alongside the sequential stale-ETag test, because the simultaneous case is what the database-level check exists for.
+  - Each test creates its own claim with a unique number instead of relying on seed data, so tests do not break if the seed changes.
+- **Where AI was wrong / caught:** I was told to stop `dotnet run` before `dotnet test` but was not told how to find the running process. The build failed with MSB3021 because `Claims.Api.exe` was locked by process 12888, and I stopped it with `Stop-Process`. After that all 42 tests passed on the first run.
+- **Time saved or lost:** About 20 minutes, mostly the locked-file detour. Writing the tests by hand would have taken well over an hour.
