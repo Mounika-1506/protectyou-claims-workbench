@@ -10,16 +10,16 @@ Adjusters currently work from legacy screens, spreadsheets and email. They need 
 4. **Contact partner repairers** without leaving the claim.
 5. Know **how much money is at risk** (outstanding liability exposure).
 
-Every design choice below traces back to one of these five needs.
+The main design choices trace back to these five needs.
 
 ## 2. Scope and prioritisation
 
 | Priority | Item |
 |---|---|
 | Must | Caseload list with filters, search, paging and sort; claim detail; validated status transitions; notes; dashboard with exposure; error handling; tests; README |
-| Should | Document upload; repairer messaging with async delivery and visible state |
-| Could | Exposure by market, SLA colouring, optimistic UI |
-| Not now | Authentication/RBAC, real email or repairer integration, blob storage, audit immutability, multi-currency conversion |
+| Should | Document upload and removal; repairer messaging with async delivery and visible state |
+| Could | SLA highlighting, optimistic status update (both built); exposure by market (not built) |
+| Not now | Authentication and roles, claim intake, real repairer integration, blob storage, immutable audit, currency conversion |
 
 Cuts are deliberate. If time runs short, I cut from the bottom of this table, never the tests, README or journal.
 
@@ -29,13 +29,13 @@ A **modular monolith**: one ASP.NET Core API, one SQL Server database, one React
 
 ```
 React SPA (Vite) --HTTP/JSON--> ASP.NET Core API --EF Core--> SQL Server
-                                   |-- Claims module (claims, notes, status rules)
-                                   |-- Documents module (files on local disk)
-                                   |-- Messaging module (queue + background worker)
-                                   '-- Dashboard module (read-only aggregates)
+                                   |-- Claims (list, detail, status, notes)
+                                   |-- Documents (files on local disk)
+                                   |-- Messaging (queue + background worker)
+                                   '-- Dashboard (read-only aggregates)
 ```
 
-Backend layout: `Domain` (entities, status rules), `Application` (use cases), `Infrastructure` (EF Core, file storage, repairer gateway), `Api` (controllers, DTOs). Controllers never expose entities directly, only DTOs.
+The backend is one project with folders: `Domain` (entities, status and exposure rules), `Infrastructure` (EF Core, messaging, health check), `Controllers` and `Dtos`. Controllers query the database directly, with no separate application layer, which is enough at this size. Responses are DTOs, never entities.
 
 ## 4. Domain model
 
@@ -43,24 +43,15 @@ Backend layout: `Domain` (entities, status rules), `Application` (use cases), `I
 |---|---|---|
 | **Adjuster** | Id, Name, Email | Owns a caseload |
 | **Claimant** | Id, Name, Email, Phone | |
-| **Policy** | Id, PolicyNumber, Type (Motor/Property), Market, CoverageLimit, Currency | Market is one of the six markets |
+| **Policy** | Id, PolicyNumber, Type (Motor/Property), Market, CoverageLimit, Currency | Market is one of six |
 | **Claim** | Id, ClaimNumber, PolicyId, ClaimantId, AdjusterId, Type, Status, Priority, LossDate, ReportedDate, SlaDueDate, Description, ReserveAmount, PaidAmount, Currency, RowVersion | Aggregate root |
-| **ClaimEvent** | Id, ClaimId, Type, Text, ActorId, CreatedAt | One timeline: notes, status changes, uploads, messages |
-| **ClaimDocument** | Id, ClaimId, FileName, ContentType, SizeBytes, StoragePath, UploadedAt | Metadata in DB, bytes on disk |
-| **RepairerMessage** | Id, ClaimId, RepairerName, Body, Status (Pending/Sent/Failed), Attempts, LastError, CreatedAt, SentAt | Doubles as the queue (see section 7) |
+| **ClaimEvent** | Id, ClaimId, Type, Text, ActorName, CreatedAt | One timeline: notes, status changes, document uploads and removals, messages |
+| **ClaimDocument** | Id, ClaimId, FileName, ContentType, SizeBytes, StoragePath, UploadedAt | Details in the database, file on disk |
+| **RepairerMessage** | Id, ClaimId, RepairerName, Body, Status (Pending/Sent/Failed), Attempts, LastError, CreatedAt, SentAt | Also acts as the queue (section 8) |
 
-Relationships: a Claim has one Policy, one Claimant, one Adjuster, and many ClaimEvents, Documents and RepairerMessages.
-
-Notes and status changes share one `ClaimEvent` timeline so the adjuster reads one chronological history instead of several tabs.
+A Claim has one Policy, one Claimant and one Adjuster, and many events, documents and messages. A single timeline lets the adjuster read one history instead of several tabs.
 
 ## 5. Status lifecycle
-
-```
-New -> UnderReview -> Approved -> Settled -> Closed
-          |  ^           
-          v  |           
-   AwaitingDocuments     UnderReview -> Rejected -> Closed
-```
 
 | From | Allowed next |
 |---|---|
@@ -72,80 +63,80 @@ New -> UnderReview -> Approved -> Settled -> Closed
 | Settled | Closed |
 | Closed | (terminal) |
 
-The rules live in the **domain layer** as a single pure function, so they are unit-testable and the API cannot bypass them. An invalid transition returns 422 with the allowed next states. The UI asks the API which transitions are valid, so the rules are not duplicated in the frontend.
+The rules live in one place in the **domain layer**, so they are unit-testable and the API cannot bypass them. An invalid transition returns 422 with the allowed next states. The UI offers only the moves the API returns. The progress steps on the claim page are a display-only list.
 
 ## 6. Liability exposure
 
-- `OutstandingExposure = max(ReserveAmount - PaidAmount, 0)`, computed, not stored, so it cannot drift.
-- Rejected, Settled and Closed claims count as zero exposure.
-- Payments cannot exceed the reserve; an over-payment is rejected with a validation error.
-- Amounts use `decimal(18,2)`, never floating point.
-- Each claim carries its own currency. The dashboard **groups exposure by currency** and does not convert, because converting needs FX rates and a date policy that I would be inventing.
+- `OutstandingExposure = max(ReserveAmount - PaidAmount, 0)`, computed and not stored, so it cannot drift.
+- Rejected, Settled and Closed claims count as zero.
+- A database constraint stops paid exceeding reserve. There is no payment screen.
+- Amounts use `decimal`, never floating point.
+- The dashboard **groups exposure by currency** and does not convert, because converting needs FX rates and a date policy I would be inventing.
 
 ## 7. API contract
 
-REST over JSON, versioned under `/api`. Errors use RFC 7807 `ProblemDetails`.
+REST with JSON under `/api`. Errors use `ProblemDetails`.
 
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/claims` | Caseload. Query: `status`, `adjusterId`, `priority`, `market`, `search`, `sort`, `page`, `pageSize` |
-| GET | `/api/claims/{id}` | Detail incl. policy, claimant, timeline, documents, messages, `allowedTransitions`. Returns an `ETag` |
+| GET | `/api/claims/{id}` | Detail with policy, claimant, timeline, documents, messages and `allowedTransitions`. Returns an `ETag` |
 | PATCH | `/api/claims/{id}/status` | Body `{ "status": "..." }`. Requires `If-Match` |
 | POST | `/api/claims/{id}/notes` | Add a note |
-| POST | `/api/claims/{id}/documents` | Multipart upload |
+| POST | `/api/claims/{id}/documents` | Upload (PDF, PNG, JPG or DOCX, up to 10 MB) |
 | GET | `/api/claims/{id}/documents/{docId}` | Download |
-| POST | `/api/claims/{id}/repairer-messages` | Returns **202 Accepted** with status Pending |
-| POST | `/api/claims/{id}/repairer-messages/{msgId}/retry` | Retry a Failed message |
+| DELETE | `/api/claims/{id}/documents/{docId}` | Remove and record it in the timeline |
+| POST | `/api/claims/{id}/repairer-messages` | Returns **202 Accepted**, status Pending |
+| POST | `/api/claims/{id}/repairer-messages/{messageId}/retry` | Retry a Failed message |
 | GET | `/api/dashboard/summary` | Counts by status, overdue count, exposure by currency |
-| GET | `/api/adjusters` | For the assignee filter |
-| GET | `/health` | Liveness and database check |
+| GET | `/api/adjusters` | Adjuster filter |
+| GET | `/health` | API and database check |
 
-Default caseload sort is triage order: **overdue first, then priority, then SLA due date, then exposure descending**. This answers "I have 80 claims, which do I look at first?" in the database, not in the browser.
-
-Paging is offset-based with `pageSize` capped at 100. Keyset paging would be better at very large scale (see gaps).
+Default sort is triage order: **open claims first, then overdue, priority, SLA due date and exposure**. It runs in the database, so it stays correct across pages. Paging is offset-based with `pageSize` capped at 100.
 
 ## 8. Sync versus async
 
 | Operation | Mode | Why |
 |---|---|---|
-| Status change, notes, reads | Synchronous | The adjuster needs an immediate, consistent result |
-| Document upload | Synchronous | Small files, and the user needs confirmation it was stored |
-| Repairer message | **Asynchronous** | The partner system is slow or unreliable and must not block the adjuster |
+| Reads, status change, notes | Synchronous | The adjuster needs an immediate, consistent result |
+| Document upload and removal | Synchronous | Small files, and the user needs confirmation |
+| Repairer message | **Asynchronous** | A slow or failing partner must not block the adjuster |
 
-Repairer messaging works like an outbox. The API saves a `RepairerMessage` row as Pending in the same transaction as the timeline event, then signals a `BackgroundService` through a `Channel<T>`. The worker sends through an `IRepairerGateway` (a simulated implementation here), marks the row Sent, or retries with backoff and finally marks it Failed. Because the row is the source of truth and the channel is only a wake-up signal, a restart loses nothing: on startup the worker re-queues all Pending rows. The UI shows Pending, Sent or Failed and offers Retry.
+The API saves the message as Pending together with its timeline event, then signals a `BackgroundService` through a `Channel<T>`. The worker sends through `IRepairerGateway` (simulated here), and marks it Sent, or retries with a short delay and marks it Failed after three attempts. The database row is the source of truth, so Pending messages are re-queued after a restart. Delivery is at least once: a crash between sending and saving could send a message twice.
 
 ## 9. Failure handling
 
 | Risk | Handling |
 |---|---|
-| **Concurrent edits** | `rowversion` column on Claim, exposed as `ETag`. Update requires `If-Match`. A mismatch returns **409**, and the UI prompts the adjuster to reload |
-| **Partial writes** | Status change plus its timeline event happen in one transaction. For uploads, write the file first, then the database row; if the row fails, delete the file. Orphan files are acceptable and cleanable, dangling DB rows are not |
-| **Stale data** | TanStack Query caches with a short stale time, refetches on window focus, and shows "last updated" time |
-| **Slow responses** | Loading skeletons, request timeouts, repairer work off the request path |
-| **Partner outage** | Messages stay Pending or Failed and visible, never silently lost |
-| **Bad input** | Validation returns 400 with field errors; invalid transitions 422; unknown id 404; missing `If-Match` 428 |
-| **Unexpected errors** | Global handler returns ProblemDetails with a trace id and no stack trace |
+| **Concurrent edits** | `rowversion` exposed as `ETag`. A status change needs `If-Match`; a mismatch returns **409**, and the UI reloads the claim and warns the adjuster. Notes and documents only add or remove their own records |
+| **Partial writes** | A status change and its event are one transaction. Upload saves the file first and deletes it if the row fails. Removal deletes the row first, then the file. A leftover file is harmless, a row without a file is not |
+| **Stale data** | The UI reloads when the window regains focus, and the caseload has Refresh and a last-updated time |
+| **Slow responses** | Loading placeholders, a 15-second timeout, one retry for failed reads, repairer work off the request path |
+| **Partner outage** | Messages stay visible as Pending or Failed |
+| **Bad input** | 400 invalid fields, 404 unknown id, 413 file too large, 415 file type, 422 invalid transition, 428 missing `If-Match` |
+| **Unexpected errors** | ProblemDetails with a trace id and no stack trace |
 
 ## 10. Frontend design
 
-- **React + TypeScript + Vite.** The workbench is a data-heavy, interactive single-page tool behind a login in real life, so SEO and server rendering are irrelevant, and Vite gives the fastest local start.
-- **State management:** nearly all state is *server state*, so **TanStack Query** handles caching, refetching, loading and error states. UI-only state (open panel, filter inputs) stays in component state and URL query params. Filters live in the URL so a filtered caseload can be bookmarked and shared. No global store such as Redux, since there is nothing for it to own.
-- **Status change** uses an optimistic update with rollback on 409 or 422.
-- **Screens:** (1) caseload list with a dashboard strip on top; (2) claim detail with summary, policy and claimant, timeline, documents, status actions that show only valid next states; (3) repairer message panel with delivery state.
-- **UX states handled:** loading, empty, error with retry, stale-data indicator, 409 conflict prompt.
+- **React with JavaScript and Vite.** An internal, interactive tool needs no server rendering. See ADR 0003.
+- **State:** server data is loaded by a `useApi` hook, filters live in the URL so a view can be bookmarked, and form input stays in the component. No global store.
+- **Screens:** (1) caseload with summary tiles, search, filters and table; (2) claim page with progress, three actions (status, document, repairer message), documents, messages, notes and timeline.
+- **UX choices:** the list comes first because triage is the first task; a claim gets its own page and link; only valid moves are offered, to prevent mistakes; a status change shows at once and rolls back if refused.
 
 ## 11. Testing strategy
 
-- **Unit:** status transition rules, exposure calculation (many cases, fast).
-- **Integration:** `WebApplicationFactory` tests against the real API for list filtering, status change with ETag (success, 409, 422) and repairer message acceptance.
-- **Frontend:** component tests for status button logic and list rendering.
+- **Unit (backend):** status transitions and exposure calculation.
+- **Integration:** `WebApplicationFactory` against real SQL Server: list, triage order, 409 (including simultaneous requests), 422, 428, notes, upload and removal, message delivery and failure, dashboard, health.
+- **Frontend:** status conflict and rollback, caseload error and empty states, SLA labels.
+- **Not covered:** end-to-end browser tests.
 
 ## 12. Known gaps (next steps, in order)
 
-1. Authentication and role-based access (adjusters see only their market or caseload).
-2. Real repairer integration, plus a durable broker (e.g. a message queue) if volume grows.
-3. Blob storage with virus scanning for documents.
-4. Immutable audit log.
-5. Keyset paging and read-optimised queries for large caseloads.
-6. Multi-currency conversion for portfolio exposure.
-7. End-to-end tests and observability (structured logs, metrics).
+1. Authentication and roles, including approval limits.
+2. Keep removed documents and make the audit trail immutable.
+3. Blob storage with virus scanning and content checks.
+4. Real repairer integration with protection against duplicate sends.
+5. Claim intake and payment handling.
+6. Sorting by exposure compares raw amounts across currencies; convert or group.
+7. Keyset paging for large caseloads.
+8. End-to-end tests, structured logs and metrics.
