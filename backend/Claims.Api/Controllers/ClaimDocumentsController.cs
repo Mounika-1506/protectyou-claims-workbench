@@ -1,4 +1,4 @@
-using Claims.Api.Domain;
+﻿using Claims.Api.Domain;
 using Claims.Api.Dtos;
 using Claims.Api.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
@@ -75,6 +75,29 @@ public class ClaimDocumentsController(ClaimsDbContext db, IWebHostEnvironment en
             System.IO.File.Delete(full);
             throw;
         }
+    }
+
+    [HttpDelete("{docId:int}")]
+    public async Task<IActionResult> Remove(int claimId, int docId, CancellationToken ct)
+    {
+        var doc = await db.ClaimDocuments.Include(d => d.Claim).ThenInclude(c => c.Adjuster)
+            .FirstOrDefaultAsync(d => d.Id == docId && d.ClaimId == claimId, ct);
+        if (doc is null) return NotFound();
+
+        db.ClaimDocuments.Remove(doc);
+        db.ClaimEvents.Add(new ClaimEvent
+        {
+            ClaimId = claimId,
+            Type = ClaimEventType.DocumentRemoved,
+            Text = $"Document removed: {doc.FileName}",
+            ActorName = doc.Claim.Adjuster.Name,
+            CreatedAt = DateTime.UtcNow,
+        });
+        await db.SaveChangesAsync(ct);
+
+        // Row first, then file: a leftover file is harmless, a row without a file is not.
+        System.IO.File.Delete(Path.Combine(Root, doc.StoragePath));
+        return NoContent();
     }
 
     [HttpGet("{docId:int}")]

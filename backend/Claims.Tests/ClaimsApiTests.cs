@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Claims.Api.Domain;
@@ -272,6 +272,10 @@ public class ClaimsApiTests(ApiFactory factory)
         var down = await http.GetAsync($"/api/claims/{id}/documents/{docId}");
         Assert.Equal(HttpStatusCode.OK, down.StatusCode);
         Assert.Equal(bytes, await down.Content.ReadAsByteArrayAsync());
+
+        var removed = await http.DeleteAsync($"/api/claims/{id}/documents/{docId}");
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync($"/api/claims/{id}/documents/{docId}")).StatusCode);
 
         using var bad = new MultipartFormDataContent();
         var exe = new ByteArrayContent(new byte[] { 1, 2, 3 });
