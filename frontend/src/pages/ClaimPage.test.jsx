@@ -28,7 +28,7 @@ test("offers only valid moves, and rolls back with a warning on 409", async () =
   fireEvent.click(await screen.findByRole("button", { name: "Move to Approved" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent("Someone else updated this claim");
-  expect(screen.getByText("Under Review")).toBeInTheDocument();
+  expect(document.querySelector('[aria-current="step"]')).toHaveTextContent("Under Review");
   expect(screen.queryByRole("button", { name: "Move to Rejected" })).not.toBeInTheDocument();
   const patch = fetchMock.mock.calls.find(([, o]) => o.method === "PATCH");
   expect(patch[1].headers["If-Match"]).toBe('"abc"');
